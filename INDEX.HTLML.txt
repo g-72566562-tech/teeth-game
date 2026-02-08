@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Teeth Food Tilt Game</title>
+
+<!-- MediaPipe FaceMesh -->
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/face_mesh.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
+
+<style>
+body {
+  font-family: Arial, sans-serif;
+  text-align: center;
+  background: #f0f9ff;
+}
+
+h1 {
+  margin-top: 10px;
+}
+
+#gameBox {
+  margin: 20px auto;
+  padding: 20px;
+  width: 320px;
+  background: white;
+  border-radius: 12px;
+  box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+}
+
+.food {
+  font-size: 60px;
+  margin: 10px;
+}
+
+#result {
+  font-size: 22px;
+  font-weight: bold;
+  height: 30px;
+}
+
+#explain {
+  font-size: 16px;
+  margin-top: 10px;
+  min-height: 40px;
+}
+
+video {
+  width: 260px;
+  border-radius: 12px;
+  margin-top: 10px;
+}
+</style>
+</head>
+
+<body>
+
+<h1>🦷 Teeth Food Game</h1>
+<p>Tilt LEFT = Good 👍 | Tilt RIGHT = Bad 👎</p>
+
+<div id="gameBox">
+  <div id="foodEmoji" class="food">🍎</div>
+  <div id="foodName">Apple</div>
+  <div id="result"></div>
+  <div id="explain"></div>
+</div>
+
+<video id="video" autoplay playsinline muted></video>
+
+<script>
+// ---------------------------
+// FOOD DATA
+// ---------------------------
+const foods = [
+  {name:"Apple", emoji:"🍎", good:true, text:"Apple is crunchy and helps clean teeth."},
+  {name:"Milk", emoji:"🥛", good:true, text:"Milk has calcium for strong teeth."},
+  {name:"Cheese", emoji:"🧀", good:true, text:"Cheese protects tooth enamel."},
+  {name:"Carrot", emoji:"🥕", good:true, text:"Carrots are healthy and low sugar."},
+  {name:"Candy", emoji:"🍬", good:false, text:"Candy has lots of sugar."},
+  {name:"Soda", emoji:"🥤", good:false, text:"Soda is acidic and sugary."}
+];
+
+let currentIndex = 0;
+let answered = false;
+
+// ---------------------------
+// LOAD FIRST FOOD
+// ---------------------------
+function showFood() {
+  const f = foods[currentIndex];
+  foodEmoji.textContent = f.emoji;
+  foodName.textContent = f.name;
+  result.textContent = "";
+  explain.textContent = "";
+  answered = false;
+}
+
+function nextFood() {
+  currentIndex = (currentIndex + 1) % foods.length;
+  showFood();
+}
+
+showFood();
+
+// ---------------------------
+// CHECK ANSWER
+// ---------------------------
+function checkAnswer(tiltLeft) {
+  if (answered) return;
+
+  answered = true;
+  const f = foods[currentIndex];
+
+  const correct = (tiltLeft && f.good) || (!tiltLeft && !f.good);
+
+  if (correct) {
+    result.textContent = "✅ Correct!";
+  } else {
+    result.textContent = "❌ Try Again";
+  }
+
+  explain.textContent = f.text;
+
+  setTimeout(nextFood, 3000);
+}
+
+// ---------------------------
+// MEDIAPIPE SETUP
+// ---------------------------
+const video = document.getElementById("video");
+
+const faceMesh = new FaceMesh({
+  locateFile: (file) =>
+    `https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/${file}`
+});
+
+faceMesh.setOptions({
+  maxNumFaces: 1,
+  refineLandmarks: true,
+  minDetectionConfidence: 0.6,
+  minTrackingConfidence: 0.6
+});
+
+// ---------------------------
+// HEAD TILT DETECTION
+// ---------------------------
+faceMesh.onResults(results => {
+  if (!results.multiFaceLandmarks) return;
+
+  const landmarks = results.multiFaceLandmarks[0];
+
+  // Left & right eye landmark indexes
+  const leftEye = landmarks[33];
+  const rightEye = landmarks[263];
+
+  // Compare vertical positions
+  const diff = leftEye.y - rightEye.y;
+
+  const TILT_THRESHOLD = 0.015;
+
+  if (diff > TILT_THRESHOLD) {
+    // left eye lower → head tilted LEFT
+    checkAnswer(true);
+  }
+
+  if (diff < -TILT_THRESHOLD) {
+    // right eye lower → head tilted RIGHT
+    checkAnswer(false);
+  }
+});
+
+// ---------------------------
+// CAMERA START
+// ---------------------------
+const camera = new Camera(video, {
+  onFrame: async () => {
+    await faceMesh.send({image: video});
+  },
+  width: 640,
+  height: 480
+});
+
+camera.start();
+
+</script>
+</body>
+</html>
